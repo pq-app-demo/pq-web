@@ -20,6 +20,7 @@ npm run dev
 
 - MetaMask 对 32 字节 `innerHash` 做 `personal_sign`
 - ML-DSA-65 对 32 字节 `digest` 签名
+- `execute` 提交 ECDSA 签名和 ML-DSA 签名。公钥已保存在账户的 `pqPubKey` 里，页面用它核对当前浏览器密钥。
 
 私钥只放在浏览器 localStorage。导出的 JSON 包含私钥。
 

@@ -31,7 +31,7 @@ type Portfolio = {
   eoaNative: bigint
   account: Address | null
   accountNonce: bigint | null
-  pubKeyHash: Hex | null
+  pubKey: Hex | null
   accountNative: bigint
   eoaToken: bigint
   accountToken: bigint
@@ -57,6 +57,7 @@ export default function App() {
     ready: true,
   })
   const [storedPortfolio, setStoredPortfolio] = useState<{ key: string; value: Portfolio } | null>(null)
+  const [portfolioReady, setPortfolioReady] = useState(false)
   const [notice, setNotice] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [live, setLive] = useState("Connect a wallet to start.")
@@ -83,6 +84,7 @@ export default function App() {
   const view = storedPortfolio?.key === portfolioKey ? storedPortfolio.value : null
   const account = view?.account ?? null
   const key = loadedKey.key
+  const keyMatches = Boolean(key && view?.pubKey && key.publicKey.toLowerCase() === view.pubKey.toLowerCase())
 
   useEffect(() => {
     if (!focusErrors.current || formErrors.length === 0) return
@@ -125,7 +127,7 @@ export default function App() {
       eoaNative,
       account: null,
       accountNonce: null,
-      pubKeyHash: null,
+      pubKey: null,
       accountNative: 0n,
       eoaToken: 0n,
       accountToken: 0n,
@@ -140,14 +142,14 @@ export default function App() {
         args: [address],
       })
       if (found !== zeroAddress) {
-        const [nonce, hash, native] = await Promise.all([
+        const [nonce, storedKey, native] = await Promise.all([
           client.readContract({ address: found, abi: accountAbi, functionName: "nonce" }),
-          client.readContract({ address: found, abi: accountAbi, functionName: "pqPubKeyHash" }),
+          client.readContract({ address: found, abi: accountAbi, functionName: "pqPubKey" }),
           client.getBalance({ address: found }),
         ])
         next.account = found
         next.accountNonce = nonce
-        next.pubKeyHash = hash
+        next.pubKey = storedKey
         next.accountNative = native
       }
     }
@@ -198,15 +200,22 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!wallet || wallet.chainId !== chain.id) return
+    if (!wallet || wallet.chainId !== chain.id) {
+      setPortfolioReady(false)
+      return
+    }
     let ignore = false
     const requestKey = `${wallet.address}:${wallet.chainId}:${contracts.register}:${contracts.token}`
+    setPortfolioReady(false)
     void refresh(wallet.address)
       .then((next) => {
         if (!ignore && next) setStoredPortfolio({ key: requestKey, value: next })
       })
       .catch((error: unknown) => {
         if (!ignore) setNotice((current) => ({ ...current, assets: explainError(error) }))
+      })
+      .finally(() => {
+        if (!ignore) setPortfolioReady(true)
       })
     return () => { ignore = true }
   }, [wallet, chain.id, contracts.register, contracts.token, refresh])
@@ -393,8 +402,20 @@ export default function App() {
     }
     const errors: FieldError[] = []
     if (configMissing) errors.push({ id: "wallet", message: "Contract addresses are missing from the project configuration" })
-    if (!loadedKey.ready) errors.push({ id: "upgrade", message: "The account key is still loading" })
-    else if (!account || !key) errors.push({ id: "upgrade", message: "Upgrade this account first" })
+    if (!view) {
+      errors.push({
+        id: "wallet",
+        message: portfolioReady ? "Balances could not be loaded" : "Balances are still loading",
+      })
+    } else if (!loadedKey.ready) {
+      errors.push({ id: "upgrade", message: "The account key is still loading" })
+    } else if (!account) {
+      errors.push({ id: "upgrade", message: "Upgrade this account first" })
+    } else if (!key) {
+      errors.push({ id: "upgrade", message: "The account key is missing in this browser" })
+    } else if (!keyMatches) {
+      errors.push({ id: "upgrade", message: "The current key does not match this account" })
+    }
     if (form.mode === "erc20" && !contracts.token) errors.push({ id: "execute", message: "The token contract is missing from the project configuration" })
     const planned = planExecute({
       ...form,
@@ -411,7 +432,7 @@ export default function App() {
     const { plan, minutes } = planned
     const publicKey = key?.publicKey
     const secretKey = key?.secretKey
-    if (!publicKey || !secretKey || !account) return
+    if (!publicKey || !secretKey || !account || !keyMatches) return
     setFormErrors([])
     void run("execute", "Transfer", async () => {
       const client = requireClient(wallet.address, chain)
@@ -458,9 +479,9 @@ export default function App() {
       const calldata = encodeFunctionData({
         abi: accountAbi,
         functionName: "execute",
-        args: [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature],
+        args: [plan.target, plan.value, plan.data, deadline, ecdsaSig, pqSignature],
       })
-      const executeArgs = [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature] as const
+      const executeArgs = [plan.target, plan.value, plan.data, deadline, ecdsaSig, pqSignature] as const
       const estimate = await makeReader(chain).estimateContractGas({
         address: account,
         abi: accountAbi,
@@ -478,7 +499,6 @@ export default function App() {
         data: plan.data,
         deadline,
         ecdsaSig,
-        pqPublicKey: publicKey,
         pqSignature,
         calldata,
         calldataHash: keccak256(calldata),
@@ -551,6 +571,13 @@ export default function App() {
           <Alert>{loadedKey.error}</Alert>
         </section>
 
+        {view && account && loadedKey.ready && !keyMatches ? (
+          <section id="upgrade" className="card" aria-labelledby="key-title">
+            <h2 id="key-title">Account key unavailable</h2>
+            <p>This browser does not have a matching key for the smart account. Sending stays blocked until that key is available.</p>
+          </section>
+        ) : null}
+
         {needsUpgrade ? (
           <section id="upgrade" className={quantumVulnerable ? "upgrade" : "card"} aria-labelledby="upgrade-title">
             <h2 id="upgrade-title">{quantumVulnerable ? "This wallet is not quantum-resistant" : "Upgrade this wallet"}</h2>
@@ -604,7 +631,7 @@ export default function App() {
             </Field>
             <Alert>{notice.execute ?? ""}</Alert>
             <div className="actions">
-              <button type="submit" className="primary" disabled={busy !== null}>{busy === "execute" ? "Sending…" : "Confirm and send"}</button>
+              <button type="submit" className="primary" disabled={busy !== null || (Boolean(wallet && onChain) && (!view || !loadedKey.ready))}>{busy === "execute" ? "Sending…" : "Confirm and send"}</button>
             </div>
           </form>
         </section>

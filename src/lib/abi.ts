@@ -59,10 +59,10 @@ export const accountAbi = [
   },
   {
     type: "function",
-    name: "pqPubKeyHash",
+    name: "pqPubKey",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "bytes32" }],
+    outputs: [{ name: "", type: "bytes" }],
   },
   {
     type: "function",
@@ -89,7 +89,6 @@ export const accountAbi = [
       { name: "data", type: "bytes" },
       { name: "deadline", type: "uint256" },
       { name: "ecdsaSig", type: "bytes" },
-      { name: "pqPublicKey", type: "bytes" },
       { name: "pqSignature", type: "bytes" },
     ],
     outputs: [{ name: "result", type: "bytes" }],

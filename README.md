@@ -12,7 +12,7 @@ npm test
 npm run dev
 ```
 
-`.env.example` 已填入 BSC Testnet 上这次部署的 `PQVerify`、`PQRegister`、`SmartAccountFactory` 和 `DemoERC20` 地址。复制为 `.env` 后启动项目，页面只使用这些地址，前端不能改。本地 Anvil 把 `VITE_CHAIN_ID` 设为 `31337`，并填入 `pq-contracts` 的 `DeployLocal` 输出。那个脚本里的预编译桩只返回 true，用来走通调用，不代表链上已经能验 ML-DSA。
+`.env.example` 已填入 BSC Testnet 上这次部署的 `PQVerify`、`PQRegister`、`SmartAccountFactory` 和 `DemoERC20` 地址。复制为 `.env` 后启动项目，页面只使用这些地址，前端不能改。`VITE_MIGRATE_NATIVE` 和 `VITE_MIGRATE_TOKEN` 控制升级时是否把 tBNB 和 PQD 迁入智能账户。本地 Anvil 把 `VITE_CHAIN_ID` 设为 `31337`，并填入 `pq-contracts` 的 `DeployLocal` 输出。那个脚本里的预编译桩只返回 true，用来走通调用，不代表链上已经能验 ML-DSA。
 
 ## 签名
 

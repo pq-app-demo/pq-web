@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { hexToBytes, recoverMessageAddress } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { hashIntent, planExecute } from "../src/lib/intent.ts"
+import { readFlag } from "../src/lib/migrate.ts"
 import { ML_DSA_65, generateMlDsa65, signMlDsa65, verifyMlDsa65 } from "../src/lib/mldsa.ts"
 
 const vector = {
@@ -77,5 +78,16 @@ describe("execute plan", () => {
       expect(accepted.plan.value).toBe(0n)
       expect(accepted.plan.data.startsWith("0xa9059cbb")).toBe(true)
     }
+  })
+})
+
+describe("migrate flags", () => {
+  it("reads true and false values and keeps the default otherwise", () => {
+    expect(readFlag("true", false)).toBe(true)
+    expect(readFlag("FALSE", true)).toBe(false)
+    expect(readFlag("0", true)).toBe(false)
+    expect(readFlag("", true)).toBe(true)
+    expect(readFlag(undefined, true)).toBe(true)
+    expect(readFlag("maybe", false)).toBe(false)
   })
 })

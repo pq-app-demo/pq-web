@@ -23,6 +23,19 @@ export function readAddress(value: string | undefined | null): Address | "" {
   return isAddress(value) ? value : ""
 }
 
+export function logTx(label: string, fields: Record<string, unknown>): void {
+  console.log(`[pq-web] ${label}`, serializeLog(fields))
+}
+
+function serializeLog(value: unknown): unknown {
+  if (typeof value === "bigint") return value.toString()
+  if (Array.isArray(value)) return value.map(serializeLog)
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, serializeLog(entry)]))
+  }
+  return value
+}
+
 export function explainError(error: unknown): string {
   if (typeof error === "object" && error && "code" in error && (error as { code?: number }).code === 4001) {
     return "Cancelled in the wallet."

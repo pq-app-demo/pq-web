@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import {
   createWalletClient,
   custom,
+  encodeFunctionData,
+  keccak256,
   parseEther,
   publicActions,
   toBytes,
@@ -13,10 +15,11 @@ import {
 } from "viem"
 import { accountAbi, erc20Abi, factoryAbi, registerAbi } from "./lib/abi.ts"
 import { nativeSymbol, targetChain } from "./lib/chain.ts"
-import { explainError, explorerUrl, formatAmount, shortAddress } from "./lib/format.ts"
+import { explainError, explorerUrl, formatAmount, logTx, shortAddress } from "./lib/format.ts"
 import { accountSalt, hashIntent, planExecute, type ExecuteMode, type FieldError } from "./lib/intent.ts"
 import { generateMlDsa65, importMlDsa65, signMlDsa65, type MlDsaKeypair } from "./lib/mldsa.ts"
 import { loadContracts, missingContractConfig } from "./lib/contracts.ts"
+import { loadMigrateConfig } from "./lib/migrate.ts"
 import { loadKey, saveKey } from "./lib/storage.ts"
 import { connectWallet, ensureChain, injectedProvider, readSession, type EthereumProvider } from "./lib/wallet.ts"
 
@@ -41,6 +44,7 @@ export default function App() {
   const chain = useMemo(() => targetChain(), [])
   const symbol = nativeSymbol(chain)
   const contracts = useMemo(() => loadContracts(), [])
+  const migrate = useMemo(() => loadMigrateConfig(), [])
   const configMissing = missingContractConfig(contracts)
   const [wallet, setWallet] = useState<{ address: Address; chainId: number } | null>(null)
   const [keyVersion, setKeyVersion] = useState(0)
@@ -307,7 +311,7 @@ export default function App() {
         if (target === zeroAddress) throw new Error("The smart account was not registered.")
       }
 
-      if (contracts.token) {
+      if (migrate.token && contracts.token) {
         const tokenBalance = await client.readContract({
           address: contracts.token,
           abi: erc20Abi,
@@ -328,16 +332,18 @@ export default function App() {
         }
       }
 
-      const nativeBalance = await client.getBalance({ address: wallet.address })
-      if (nativeBalance > GAS_RESERVE) {
-        setLive(`Confirm the ${symbol} transfer in the wallet.`)
-        const hash = await client.sendTransaction({
-          account: wallet.address,
-          to: target,
-          value: nativeBalance - GAS_RESERVE,
-        })
-        await client.waitForTransactionReceipt({ hash })
-        setActivity((items) => [{ label: `${symbol} upgrade`, hash }, ...items].slice(0, 6))
+      if (migrate.native) {
+        const nativeBalance = await client.getBalance({ address: wallet.address })
+        if (nativeBalance > GAS_RESERVE) {
+          setLive(`Confirm the ${symbol} transfer in the wallet.`)
+          const hash = await client.sendTransaction({
+            account: wallet.address,
+            to: target,
+            value: nativeBalance - GAS_RESERVE,
+          })
+          await client.waitForTransactionReceipt({ hash })
+          setActivity((items) => [{ label: `${symbol} upgrade`, hash }, ...items].slice(0, 6))
+        }
       }
 
       setLive("Account upgrade complete.")
@@ -402,9 +408,44 @@ export default function App() {
       if (onchain[0] !== local.innerHash || onchain[1] !== local.digest) {
         throw new Error("The transfer details did not match. Signing was stopped.")
       }
+      logTx("send intent", {
+        chainId: chain.id,
+        from: wallet.address,
+        account,
+        mode: form.mode,
+        recipient: form.recipient,
+        amount: form.amount,
+        minutes,
+        target: plan.target,
+        value: plan.value,
+        data: plan.data,
+        nonce,
+        deadline,
+        innerHash: local.innerHash,
+        digest: local.digest,
+      })
       setLive("Confirm in the wallet.")
       const ecdsaSig = await client.signMessage({ account: wallet.address, message: { raw: toBytes(local.innerHash) } })
       const pqSignature = await signMlDsa65(secretKey, local.digest, publicKey)
+      const calldata = encodeFunctionData({
+        abi: accountAbi,
+        functionName: "execute",
+        args: [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature],
+      })
+      logTx("send execute", {
+        to: account,
+        from: wallet.address,
+        functionName: "execute",
+        target: plan.target,
+        value: plan.value,
+        data: plan.data,
+        deadline,
+        ecdsaSig,
+        pqPublicKey: publicKey,
+        pqSignature,
+        calldata,
+        calldataHash: keccak256(calldata),
+      })
       setLive("Submitting the transfer.")
       const hash = await client.writeContract({
         address: account,
@@ -413,6 +454,7 @@ export default function App() {
         args: [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature],
         account: wallet.address,
       })
+      logTx("send submitted", { hash })
       await client.waitForTransactionReceipt({ hash })
       return hash
     })
@@ -422,7 +464,7 @@ export default function App() {
   const needsUpgrade = Boolean(
     onChain &&
     view &&
-    (!account || view.eoaToken > 0n || view.eoaNative > GAS_RESERVE),
+    (!account || (migrate.token && view.eoaToken > 0n) || (migrate.native && view.eoaNative > GAS_RESERVE)),
   )
 
   return (

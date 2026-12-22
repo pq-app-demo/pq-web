@@ -520,12 +520,8 @@ export default function App() {
     })
   }
 
-  const quantumVulnerable = Boolean(onChain && view && view.eoaNonce > 0)
-  const needsUpgrade = Boolean(
-    onChain &&
-    view &&
-    (!account || (migrate.token && view.eoaToken > 0n) || (migrate.native && view.eoaNative > GAS_RESERVE)),
-  )
+  const needsUpgrade = Boolean(onChain && view && view.eoaNonce > 0 && !account)
+  const accountSecure = Boolean(onChain && view && account)
 
   return (
     <>
@@ -579,9 +575,9 @@ export default function App() {
         ) : null}
 
         {needsUpgrade ? (
-          <section id="upgrade" className={quantumVulnerable ? "upgrade" : "card"} aria-labelledby="upgrade-title">
-            <h2 id="upgrade-title">{quantumVulnerable ? "This wallet is not quantum-resistant" : "Upgrade this wallet"}</h2>
-            <p>{quantumVulnerable ? "Complete the account upgrade to protect this wallet." : "Upgrade to a smart account before sending."}</p>
+          <section id="upgrade" className="upgrade" aria-labelledby="upgrade-title">
+            <h2 id="upgrade-title">This wallet is not quantum-resistant</h2>
+            <p>Complete the account upgrade to protect this wallet.</p>
             {upgradeConfirm ? (
               <div className="upgrade-confirm">
                 <p>Confirm upgrade? A smart account will be created if needed, and remaining assets will move into it.</p>
@@ -598,6 +594,13 @@ export default function App() {
               </div>
             )}
             <Alert>{notice.upgrade ?? ""}</Alert>
+          </section>
+        ) : null}
+
+        {accountSecure ? (
+          <section id="secure" className="secure" aria-labelledby="secure-title">
+            <h2 id="secure-title">This account is secure</h2>
+            <p>This smart account has post-quantum (PQ) capability.</p>
           </section>
         ) : null}
 

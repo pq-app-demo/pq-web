@@ -26,7 +26,7 @@ The private key stays in browser localStorage. The exported JSON includes the pr
 
 ## What acceptance shows
 
-- nonce greater than 0: marked Quantum-Vulnerable
-- nonce equal to 0: notes that there is no transaction history yet, and migration can still be done early
+- nonce greater than 0 and no smart account registered: prompt to upgrade
+- smart account already registered: green notice that the account is secure and has PQ capability
 - holdings first read `getSmartAccount(eoa)`, then read that address balance
 - missing precompile or a false return: the transaction reverts, and the page reports that there is no fallback

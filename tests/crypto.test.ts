@@ -1,9 +1,8 @@
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js"
 import { describe, expect, it } from "vitest"
 import { hexToBytes, recoverMessageAddress } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { hashIntent, planExecute } from "../src/lib/intent.ts"
-import { ML_DSA_65, generateMlDsa65, signMlDsa65 } from "../src/lib/mldsa.ts"
+import { ML_DSA_65, generateMlDsa65, signMlDsa65, verifyMlDsa65 } from "../src/lib/mldsa.ts"
 
 const vector = {
   chainId: 97n,
@@ -33,15 +32,15 @@ describe("intent hash", () => {
 })
 
 describe("ML-DSA-65", () => {
-  it("signs the execution digest and rejects a different message", () => {
-    const key = generateMlDsa65()
+  it("signs the execution digest and rejects a different message", async () => {
+    const key = await generateMlDsa65()
     const { digest, innerHash } = hashIntent(vector)
-    const signature = signMlDsa65(key.secretKey, digest)
+    const signature = await signMlDsa65(key.secretKey, digest, key.publicKey)
     expect(hexToBytes(key.publicKey)).toHaveLength(ML_DSA_65.publicKey)
     expect(hexToBytes(key.secretKey)).toHaveLength(ML_DSA_65.secretKey)
     expect(hexToBytes(signature)).toHaveLength(ML_DSA_65.signature)
-    expect(ml_dsa65.verify(hexToBytes(signature), hexToBytes(digest), hexToBytes(key.publicKey))).toBe(true)
-    expect(ml_dsa65.verify(hexToBytes(signature), hexToBytes(innerHash), hexToBytes(key.publicKey))).toBe(false)
+    await expect(verifyMlDsa65(key.publicKey, digest, signature)).resolves.toBe(true)
+    await expect(verifyMlDsa65(key.publicKey, innerHash, signature)).resolves.toBe(false)
   })
 })
 
@@ -55,9 +54,6 @@ describe("execute plan", () => {
       tokenDecimals: 18,
       tokenBalance: 0n,
       nativeBalance: 10n ** 18n,
-      customTarget: "",
-      customValue: "0",
-      customData: "0x",
       minutes: "0",
     })
     expect(rejected.ok).toBe(false)
@@ -73,9 +69,6 @@ describe("execute plan", () => {
       tokenDecimals: 18,
       tokenBalance: 2n * 10n ** 18n,
       nativeBalance: 0n,
-      customTarget: "",
-      customValue: "0",
-      customData: "0x",
       minutes: "30",
     })
     expect(accepted.ok).toBe(true)

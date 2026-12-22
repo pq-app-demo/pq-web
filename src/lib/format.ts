@@ -25,21 +25,19 @@ export function readAddress(value: string | undefined | null): Address | "" {
 
 export function explainError(error: unknown): string {
   if (typeof error === "object" && error && "code" in error && (error as { code?: number }).code === 4001) {
-    return "已在钱包里取消。"
+    return "Cancelled in the wallet."
   }
   const raw =
     typeof error === "object" && error
       ? (error as { shortMessage?: string; message?: string }).shortMessage ||
         (error as { message?: string }).message ||
-        "操作失败"
-      : "操作失败"
+        "The action failed"
+      : "The action failed"
   const message = raw.replace(/^The contract function .*? reverted with the following reason:\s*/i, "").trim()
-  if (message.includes("Invalid PQ signature")) {
-    return "PQ 验签没有通过，整笔交易已回滚。轨道 B 不会改走单签或异步队列；请确认节点预编译可用，且签名覆盖的是合约返回的 digest。"
-  }
-  if (message.includes("Invalid ECDSA signature")) return "ECDSA 验签失败，交易已回滚，nonce 没有增加。"
-  if (message.includes("Invalid PQ public key")) return "提交的 ML-DSA 公钥和账户绑定时的公钥哈希不一致。"
-  if (message.includes("Expired")) return "这笔意图已过期。请重新签名。"
-  if (/user rejected|user denied/i.test(message)) return "已在钱包里取消。"
+  if (message.includes("Invalid PQ signature")) return "The signature was not accepted. The transaction was cancelled."
+  if (message.includes("Invalid ECDSA signature")) return "The wallet signature was not accepted. The transaction was cancelled."
+  if (message.includes("Invalid PQ public key")) return "The current key does not match this account."
+  if (message.includes("Expired")) return "This request has expired. Confirm it again."
+  if (/user rejected|user denied/i.test(message)) return "Cancelled in the wallet."
   return message.length > 360 ? `${message.slice(0, 360)}…` : message
 }

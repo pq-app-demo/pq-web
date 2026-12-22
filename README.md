@@ -12,7 +12,7 @@ npm test
 npm run dev
 ```
 
-合约地址可以写在 `.env`，也可以在页面里保存。本地 Anvil 把 `VITE_CHAIN_ID` 设为 `31337`，并填入 `pq-contracts` 的 `DeployLocal` 输出。那个脚本里的预编译桩只返回 true，用来走通调用，不代表链上已经能验 ML-DSA。
+`.env.example` 已填入 BSC Testnet 上这次部署的 `PQVerify`、`PQRegister`、`SmartAccountFactory` 和 `DemoERC20` 地址。复制为 `.env` 后启动项目，页面只使用这些地址，前端不能改。本地 Anvil 把 `VITE_CHAIN_ID` 设为 `31337`，并填入 `pq-contracts` 的 `DeployLocal` 输出。那个脚本里的预编译桩只返回 true，用来走通调用，不代表链上已经能验 ML-DSA。
 
 ## 签名
 

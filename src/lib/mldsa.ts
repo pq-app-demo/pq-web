@@ -1,4 +1,4 @@
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js"
+import { createMLDSA65 } from "@oqs/liboqs-js"
 import { bytesToHex, hexToBytes, type Hex } from "viem"
 
 export const ML_DSA_65 = {
@@ -13,35 +13,36 @@ export type MlDsaKeypair = {
   secretKey: Hex
 }
 
-export function generateMlDsa65(): MlDsaKeypair {
-  const seedLength = ml_dsa65.lengths.seed ?? 32
-  const seed = crypto.getRandomValues(new Uint8Array(seedLength))
+type MlDsaSigner = Awaited<ReturnType<typeof createMLDSA65>>
+
+let signerPromise: Promise<MlDsaSigner> | null = null
+
+export async function generateMlDsa65(): Promise<MlDsaKeypair> {
+  const signer = await getSigner()
+  const generated = signer.generateKeyPair()
   try {
-    const generated = ml_dsa65.keygen(seed)
-    const derived = ml_dsa65.getPublicKey(generated.secretKey)
-    if (!equalBytes(derived, generated.publicKey)) {
-      throw new Error("ML-DSA-65 公钥派生不一致")
-    }
     if (generated.publicKey.length !== ML_DSA_65.publicKey || generated.secretKey.length !== ML_DSA_65.secretKey) {
-      throw new Error("ML-DSA-65 密钥长度不符合 FIPS 204")
+      throw new Error("ML-DSA-65 key length does not match FIPS 204")
     }
+    assertKeyPair(signer, generated.publicKey, generated.secretKey)
     return {
       publicKey: bytesToHex(generated.publicKey),
       secretKey: bytesToHex(generated.secretKey),
     }
   } finally {
-    seed.fill(0)
+    generated.secretKey.fill(0)
   }
 }
 
-export function signMlDsa65(secretKey: Hex, digest: Hex): Hex {
+export async function signMlDsa65(secretKey: Hex, digest: Hex, publicKey: Hex): Promise<Hex> {
+  const signer = await getSigner()
   const secret = hexToBytes(secretKey)
+  const advertised = hexToBytes(publicKey)
   try {
     const message = hexToBytes(digest)
-    const signature = ml_dsa65.sign(message, secret)
-    const publicKey = ml_dsa65.getPublicKey(secret)
-    if (signature.length !== ML_DSA_65.signature || !ml_dsa65.verify(signature, message, publicKey)) {
-      throw new Error("ML-DSA-65 签名自检失败")
+    const signature = signer.sign(message, secret)
+    if (signature.length !== ML_DSA_65.signature || !signer.verify(message, signature, advertised)) {
+      throw new Error("ML-DSA-65 signature check failed")
     }
     return bytesToHex(signature)
   } finally {
@@ -49,30 +50,42 @@ export function signMlDsa65(secretKey: Hex, digest: Hex): Hex {
   }
 }
 
-export function importMlDsa65(publicKey: string, secretKey: string): MlDsaKeypair {
+export async function importMlDsa65(publicKey: string, secretKey: string): Promise<MlDsaKeypair> {
   if (!isHexKey(publicKey) || !isHexKey(secretKey)) {
-    throw new Error("密钥文件需要包含 0x 开头的 publicKey 和 secretKey")
+    throw new Error("The key file must include publicKey and secretKey values that start with 0x")
   }
   const secret = hexToBytes(secretKey as Hex)
   const advertised = hexToBytes(publicKey as Hex)
   try {
-    const derived = ml_dsa65.getPublicKey(secret)
-    if (advertised.length !== ML_DSA_65.publicKey || secret.length !== ML_DSA_65.secretKey || !equalBytes(derived, advertised)) {
-      throw new Error("密钥长度或公钥不匹配 ML-DSA-65")
+    if (advertised.length !== ML_DSA_65.publicKey || secret.length !== ML_DSA_65.secretKey) {
+      throw new Error("Key length does not match ML-DSA-65")
     }
+    const signer = await getSigner()
+    assertKeyPair(signer, advertised, secret)
     return { publicKey: bytesToHex(advertised), secretKey: bytesToHex(secret) }
   } finally {
     secret.fill(0)
   }
 }
 
-function isHexKey(value: string): boolean {
-  return /^0x[0-9a-fA-F]+$/.test(value)
+export async function verifyMlDsa65(publicKey: Hex, digest: Hex, signature: Hex): Promise<boolean> {
+  const signer = await getSigner()
+  return signer.verify(hexToBytes(digest), hexToBytes(signature), hexToBytes(publicKey))
 }
 
-function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.length !== right.length) return false
-  let diff = 0
-  for (let index = 0; index < left.length; index += 1) diff |= left[index]! ^ right[index]!
-  return diff === 0
+function getSigner(): Promise<MlDsaSigner> {
+  if (!signerPromise) signerPromise = createMLDSA65()
+  return signerPromise
+}
+
+function assertKeyPair(signer: MlDsaSigner, publicKey: Uint8Array, secretKey: Uint8Array): void {
+  const probe = crypto.getRandomValues(new Uint8Array(32))
+  const signature = signer.sign(probe, secretKey)
+  if (signature.length !== ML_DSA_65.signature || !signer.verify(probe, signature, publicKey)) {
+    throw new Error("Key length or public key does not match ML-DSA-65")
+  }
+}
+
+function isHexKey(value: string): boolean {
+  return /^0x[0-9a-fA-F]+$/.test(value)
 }

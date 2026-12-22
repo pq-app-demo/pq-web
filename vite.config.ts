@@ -3,6 +3,9 @@ import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: {
+    exclude: ["@oqs/liboqs-js"],
+  },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],

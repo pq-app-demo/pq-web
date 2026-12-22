@@ -1,4 +1,5 @@
 import { getAddress, isAddress, numberToHex, type Address, type Chain } from "viem"
+import { gasForSend, type SendTransactionGasFields } from "./gas.ts"
 
 export type EthereumProvider = {
   request: (args: { method: string; params?: readonly unknown[] | object }) => Promise<unknown>
@@ -13,6 +14,23 @@ export type WalletSession = {
 
 export function injectedProvider(): EthereumProvider | null {
   return window.ethereum ?? null
+}
+
+export function withCappedGas(provider: EthereumProvider, chain: Chain): EthereumProvider {
+  return {
+    request: async (args) => {
+      if (args.method !== "eth_sendTransaction" || !Array.isArray(args.params) || args.params.length === 0) {
+        return provider.request(args)
+      }
+      const tx = { ...(args.params[0] as SendTransactionGasFields) }
+      const gas = numberToHex(await gasForSend(chain, tx))
+      tx.gas = gas
+      tx.gasLimit = gas
+      return provider.request({ method: "eth_sendTransaction", params: [tx] })
+    },
+    on: provider.on?.bind(provider),
+    removeListener: provider.removeListener?.bind(provider),
+  }
 }
 
 export async function readSession(provider: EthereumProvider): Promise<WalletSession> {

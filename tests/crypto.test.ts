@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { hexToBytes, recoverMessageAddress } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
-import { bufferedGas, TX_GAS_CAP } from "../src/lib/gas.ts"
+import { bufferedGas, parseGas, TX_GAS_CAP } from "../src/lib/gas.ts"
 import { hashIntent, planExecute } from "../src/lib/intent.ts"
 import { readFlag } from "../src/lib/migrate.ts"
 import { ML_DSA_65, generateMlDsa65, signMlDsa65, verifyMlDsa65 } from "../src/lib/mldsa.ts"
@@ -88,6 +88,8 @@ describe("gas limit", () => {
     expect(bufferedGas(TX_GAS_CAP)).toBe(TX_GAS_CAP)
     expect(() => bufferedGas(TX_GAS_CAP + 1n)).toThrow("This transaction needs more gas than the network allows.")
     expect(() => bufferedGas(0n)).toThrow("Gas estimation returned an empty result.")
+    expect(parseGas("0x2160ec0")).toBe(35_000_000n)
+    expect(parseGas(undefined)).toBeUndefined()
   })
 })
 

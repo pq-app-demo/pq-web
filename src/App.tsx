@@ -24,7 +24,7 @@ import { generateMlDsa65, importMlDsa65, signMlDsa65, type MlDsaKeypair } from "
 import { loadContracts, missingContractConfig } from "./lib/contracts.ts"
 import { loadMigrateConfig } from "./lib/migrate.ts"
 import { loadKey, saveKey } from "./lib/storage.ts"
-import { connectWallet, ensureChain, injectedProvider, readSession, type EthereumProvider } from "./lib/wallet.ts"
+import { connectWallet, ensureChain, injectedProvider, readSession, withCappedGas, type EthereumProvider } from "./lib/wallet.ts"
 
 type Portfolio = {
   eoaNonce: number
@@ -634,7 +634,7 @@ function makeClient(provider: EthereumProvider, address: Address, chain: Chain) 
   return createWalletClient({
     account: address,
     chain,
-    transport: custom(provider as EIP1193Provider),
+    transport: custom(withCappedGas(provider, chain) as EIP1193Provider),
   }).extend(publicActions)
 }
 

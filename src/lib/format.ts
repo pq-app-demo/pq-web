@@ -51,6 +51,7 @@ export function explainError(error: unknown): string {
   if (message.includes("Invalid ECDSA signature")) return "The wallet signature was not accepted. The transaction was cancelled."
   if (message.includes("Invalid PQ public key")) return "The current key does not match this account."
   if (message.includes("Expired")) return "This request has expired. Confirm it again."
+  if (/gas limit too high/i.test(message)) return "The network rejected this transaction because the gas limit was too high."
   if (/user rejected|user denied/i.test(message)) return "Cancelled in the wallet."
   return message.length > 360 ? `${message.slice(0, 360)}…` : message
 }

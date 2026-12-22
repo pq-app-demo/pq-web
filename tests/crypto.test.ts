@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { hexToBytes, recoverMessageAddress } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
+import { bufferedGas, TX_GAS_CAP } from "../src/lib/gas.ts"
 import { hashIntent, planExecute } from "../src/lib/intent.ts"
 import { readFlag } from "../src/lib/migrate.ts"
 import { ML_DSA_65, generateMlDsa65, signMlDsa65, verifyMlDsa65 } from "../src/lib/mldsa.ts"
@@ -78,6 +79,15 @@ describe("execute plan", () => {
       expect(accepted.plan.value).toBe(0n)
       expect(accepted.plan.data.startsWith("0xa9059cbb")).toBe(true)
     }
+  })
+})
+
+describe("gas limit", () => {
+  it("adds a buffer and stays within the per-transaction cap", () => {
+    expect(bufferedGas(243_999n)).toBe(292_798n)
+    expect(bufferedGas(TX_GAS_CAP)).toBe(TX_GAS_CAP)
+    expect(() => bufferedGas(TX_GAS_CAP + 1n)).toThrow("This transaction needs more gas than the network allows.")
+    expect(() => bufferedGas(0n)).toThrow("Gas estimation returned an empty result.")
   })
 })
 

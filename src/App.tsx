@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import {
+  createPublicClient,
   createWalletClient,
   custom,
   encodeFunctionData,
+  http,
   keccak256,
   parseEther,
   publicActions,
@@ -16,6 +18,7 @@ import {
 import { accountAbi, erc20Abi, factoryAbi, registerAbi } from "./lib/abi.ts"
 import { nativeSymbol, targetChain } from "./lib/chain.ts"
 import { explainError, explorerUrl, formatAmount, logTx, shortAddress } from "./lib/format.ts"
+import { bufferedGas } from "./lib/gas.ts"
 import { accountSalt, hashIntent, planExecute, type ExecuteMode, type FieldError } from "./lib/intent.ts"
 import { generateMlDsa65, importMlDsa65, signMlDsa65, type MlDsaKeypair } from "./lib/mldsa.ts"
 import { loadContracts, missingContractConfig } from "./lib/contracts.ts"
@@ -291,14 +294,24 @@ export default function App() {
       }
 
       let target = account
+      const reader = makeReader(chain)
       if (!target) {
         setLive("Confirm account creation in the wallet.")
+        const createArgs = [wallet.address, 1, activeKey.publicKey, accountSalt(wallet.address, activeKey.publicKey)] as const
+        const gas = bufferedGas(await reader.estimateContractGas({
+          address: contracts.factory,
+          abi: factoryAbi,
+          functionName: "createAccount",
+          args: createArgs,
+          account: wallet.address,
+        }))
         const hash = await client.writeContract({
           address: contracts.factory,
           abi: factoryAbi,
           functionName: "createAccount",
-          args: [wallet.address, 1, activeKey.publicKey, accountSalt(wallet.address, activeKey.publicKey)],
+          args: createArgs,
           account: wallet.address,
+          gas,
         })
         await client.waitForTransactionReceipt({ hash })
         setActivity((items) => [{ label: "Account upgrade", hash }, ...items].slice(0, 6))
@@ -320,12 +333,20 @@ export default function App() {
         })
         if (tokenBalance > 0n) {
           setLive("Confirm the token transfer in the wallet.")
+          const gas = bufferedGas(await reader.estimateContractGas({
+            address: contracts.token,
+            abi: erc20Abi,
+            functionName: "transfer",
+            args: [target, tokenBalance],
+            account: wallet.address,
+          }))
           const hash = await client.writeContract({
             address: contracts.token,
             abi: erc20Abi,
             functionName: "transfer",
             args: [target, tokenBalance],
             account: wallet.address,
+            gas,
           })
           await client.waitForTransactionReceipt({ hash })
           setActivity((items) => [{ label: "Token upgrade", hash }, ...items].slice(0, 6))
@@ -336,10 +357,17 @@ export default function App() {
         const nativeBalance = await client.getBalance({ address: wallet.address })
         if (nativeBalance > GAS_RESERVE) {
           setLive(`Confirm the ${symbol} transfer in the wallet.`)
+          const value = nativeBalance - GAS_RESERVE
+          const gas = bufferedGas(await reader.estimateGas({
+            account: wallet.address,
+            to: target,
+            value,
+          }))
           const hash = await client.sendTransaction({
             account: wallet.address,
             to: target,
-            value: nativeBalance - GAS_RESERVE,
+            value,
+            gas,
           })
           await client.waitForTransactionReceipt({ hash })
           setActivity((items) => [{ label: `${symbol} upgrade`, hash }, ...items].slice(0, 6))
@@ -432,6 +460,15 @@ export default function App() {
         functionName: "execute",
         args: [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature],
       })
+      const executeArgs = [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature] as const
+      const estimate = await makeReader(chain).estimateContractGas({
+        address: account,
+        abi: accountAbi,
+        functionName: "execute",
+        args: executeArgs,
+        account: wallet.address,
+      })
+      const gas = bufferedGas(estimate)
       logTx("send execute", {
         to: account,
         from: wallet.address,
@@ -445,14 +482,17 @@ export default function App() {
         pqSignature,
         calldata,
         calldataHash: keccak256(calldata),
+        estimate,
+        gas,
       })
       setLive("Submitting the transfer.")
       const hash = await client.writeContract({
         address: account,
         abi: accountAbi,
         functionName: "execute",
-        args: [plan.target, plan.value, plan.data, deadline, ecdsaSig, publicKey, pqSignature],
+        args: executeArgs,
         account: wallet.address,
+        gas,
       })
       logTx("send submitted", { hash })
       await client.waitForTransactionReceipt({ hash })
@@ -596,6 +636,13 @@ function makeClient(provider: EthereumProvider, address: Address, chain: Chain) 
     chain,
     transport: custom(provider as EIP1193Provider),
   }).extend(publicActions)
+}
+
+function makeReader(chain: Chain) {
+  return createPublicClient({
+    chain,
+    transport: http(),
+  })
 }
 
 function requireClient(address: Address, chain: Chain) {

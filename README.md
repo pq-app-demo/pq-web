@@ -12,7 +12,7 @@ npm test
 npm run dev
 ```
 
-`.env.example` already contains the `PQVerify`, `PQRegister`, `SmartAccountFactory`, and `DemoERC20` addresses from this BSC Testnet deployment. Copy it to `.env` and start the project. The page uses only these addresses. `VITE_MIGRATE_NATIVE` and `VITE_MIGRATE_TOKEN` control whether upgrade moves tBNB and PQD into the smart account. For local Anvil, set `VITE_CHAIN_ID` to `31337` and fill in the `DeployLocal` output from `pq-contracts`. The precompile stub in that script only returns true so the call path can run; it does not mean the chain can already verify ML-DSA.
+`.env.example` already contains the `PQVerify`, `PQRegister`, `SmartAccountFactory`, and `DemoERC20` addresses from this BSC Testnet deployment. Copy it to `.env` and start the project. The page uses only these addresses. `VITE_MIGRATE_NATIVE` and `VITE_MIGRATE_TOKEN` control whether upgrade moves tBNB and PQD into the smart account. Native migration runs only when the EOA balance is at least 1. For local Anvil, set `VITE_CHAIN_ID` to `31337` and fill in the `DeployLocal` output from `pq-contracts`. The precompile stub in that script only returns true so the call path can run; it does not mean the chain can already verify ML-DSA.
 
 ## Signatures
 
@@ -23,6 +23,18 @@ The page first calls the account `hashIntent`.
 - `execute` submits the ECDSA signature and the ML-DSA signature. The public key is already stored on the account as `pqPubKey`, and the page uses it to check the current browser key.
 
 The private key stays in browser localStorage. The exported JSON includes the private key.
+
+## Automatic token transfers
+
+Set `VITE_SWEEPER` to the `Sweeper` address to enable this. It also needs `pq-keeper` running.
+
+- Upgrade asks for one `approve(Sweeper)` instead of one token transfer. The keeper then moves the current balance and every later deposit.
+- Turning it on requires a downloaded key backup, because tokens in the smart account cannot leave without the ML-DSA key.
+- "Turn off" sets the approval to 0. It works even when the key is missing.
+- "Move now" calls `sweep` from the wallet, for when the keeper is not running.
+- tBNB is not covered.
+
+Without `VITE_SWEEPER`, upgrade transfers the token balance once, as before.
 
 ## What acceptance shows
 

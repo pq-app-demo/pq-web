@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { hexToBytes, recoverMessageAddress } from "viem"
+import { hexToBytes, parseEther, recoverMessageAddress } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { bufferedGas, parseGas, TX_GAS_CAP } from "../src/lib/gas.ts"
 import { hashIntent, planExecute } from "../src/lib/intent.ts"
-import { readFlag } from "../src/lib/migrate.ts"
+import { readFlag, shouldMigrateNative } from "../src/lib/migrate.ts"
 import { ML_DSA_65, generateMlDsa65, signMlDsa65, verifyMlDsa65 } from "../src/lib/mldsa.ts"
 
 const vector = {
@@ -101,5 +101,13 @@ describe("migrate flags", () => {
     expect(readFlag("", true)).toBe(true)
     expect(readFlag(undefined, true)).toBe(true)
     expect(readFlag("maybe", false)).toBe(false)
+  })
+
+  it("skips native migration when the EOA balance is below 1", () => {
+    const minBalance = parseEther("1")
+    const gasReserve = parseEther("0.005")
+    expect(shouldMigrateNative(parseEther("0.999"), minBalance, gasReserve)).toBe(false)
+    expect(shouldMigrateNative(parseEther("1"), minBalance, gasReserve)).toBe(true)
+    expect(shouldMigrateNative(parseEther("1.5"), minBalance, gasReserve)).toBe(true)
   })
 })

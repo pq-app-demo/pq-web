@@ -6,6 +6,7 @@ import {
   encodeFunctionData,
   http,
   keccak256,
+  maxUint256,
   parseEther,
   publicActions,
   toBytes,
@@ -15,15 +16,16 @@ import {
   type EIP1193Provider,
   type Hex,
 } from "viem"
-import { accountAbi, erc20Abi, factoryAbi, registerAbi } from "./lib/abi.ts"
+import { accountAbi, erc20Abi, factoryAbi, registerAbi, sweeperAbi } from "./lib/abi.ts"
 import { nativeSymbol, targetChain } from "./lib/chain.ts"
 import { explainError, explorerUrl, formatAmount, logTx, shortAddress } from "./lib/format.ts"
 import { bufferedGas } from "./lib/gas.ts"
 import { accountSalt, hashIntent, planExecute, type ExecuteMode, type FieldError } from "./lib/intent.ts"
 import { generateMlDsa65, importMlDsa65, signMlDsa65, type MlDsaKeypair } from "./lib/mldsa.ts"
 import { loadContracts, missingContractConfig } from "./lib/contracts.ts"
-import { loadMigrateConfig } from "./lib/migrate.ts"
-import { loadKey, saveKey } from "./lib/storage.ts"
+import { loadMigrateConfig, shouldMigrateNative } from "./lib/migrate.ts"
+import { hasBackup, loadKey, markBackup, saveKey } from "./lib/storage.ts"
+import { backupJson, downloadText, parseBackup, sweepStatus } from "./lib/sweep.ts"
 import { connectWallet, ensureChain, injectedProvider, readSession, withCappedGas, type EthereumProvider } from "./lib/wallet.ts"
 
 type Portfolio = {
@@ -35,6 +37,7 @@ type Portfolio = {
   accountNative: bigint
   eoaToken: bigint
   accountToken: bigint
+  sweepAllowance: bigint
   tokenSymbol: string
   tokenDecimals: number
 }
@@ -42,6 +45,8 @@ type Portfolio = {
 type Activity = { label: string; hash: Hex }
 
 const GAS_RESERVE = parseEther("0.005")
+const MIN_NATIVE_MIGRATE = parseEther("1")
+const SWEEP_REFRESH_MS = 10_000
 
 export default function App() {
   const chain = useMemo(() => targetChain(), [])
@@ -85,6 +90,11 @@ export default function App() {
   const account = view?.account ?? null
   const key = loadedKey.key
   const keyMatches = Boolean(key && view?.pubKey && key.publicKey.toLowerCase() === view.pubKey.toLowerCase())
+  const backedUp = Boolean(wallet && key && hasBackup(wallet.address, key.publicKey))
+  const sweepAvailable = Boolean(contracts.sweeper && contracts.token)
+  // The upgrade approves the Sweeper instead of sending the token once.
+  const sweepOnUpgrade = sweepAvailable && migrate.token
+  const autoTransfer = sweepStatus(view?.sweepAllowance ?? 0n, view?.eoaToken ?? 0n)
 
   useEffect(() => {
     if (!focusErrors.current || formErrors.length === 0) return
@@ -131,6 +141,7 @@ export default function App() {
       accountNative: 0n,
       eoaToken: 0n,
       accountToken: 0n,
+      sweepAllowance: 0n,
       tokenSymbol: "PQD",
       tokenDecimals: 18,
     }
@@ -156,24 +167,28 @@ export default function App() {
     if (contracts.token) {
       try {
         const token = contracts.token
-        const [decimals, tokenSymbol, eoaToken, accountToken] = await Promise.all([
+        const [decimals, tokenSymbol, eoaToken, accountToken, sweepAllowance] = await Promise.all([
           client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }),
           client.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }),
           client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [address] }),
           next.account
             ? client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [next.account] })
             : Promise.resolve(0n),
+          contracts.sweeper
+            ? client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [address, contracts.sweeper] })
+            : Promise.resolve(0n),
         ])
         next.tokenDecimals = Number(decimals)
         next.tokenSymbol = tokenSymbol
         next.eoaToken = eoaToken
         next.accountToken = accountToken
+        next.sweepAllowance = sweepAllowance
       } catch {
         setNotice((current) => ({ ...current, assets: "Token balances could not be loaded. Native balances are still shown." }))
       }
     }
     return next
-  }, [chain, contracts.register, contracts.token])
+  }, [chain, contracts.register, contracts.token, contracts.sweeper])
 
   useEffect(() => {
     const provider = injectedProvider()
@@ -219,6 +234,25 @@ export default function App() {
       })
     return () => { ignore = true }
   }, [wallet, chain.id, contracts.register, contracts.token, refresh])
+
+  // The keeper moves tokens without this page, so balances are polled while automatic transfer is on.
+  const watchSweeps = Boolean(account && autoTransfer !== "off" && busy === null)
+  useEffect(() => {
+    if (!wallet || !watchSweeps) return
+    let ignore = false
+    const timer = setInterval(() => {
+      if (document.hidden) return
+      void refresh(wallet.address)
+        .then((next) => {
+          if (!ignore && next) setStoredPortfolio({ key: portfolioKey, value: next })
+        })
+        .catch(() => {})
+    }, SWEEP_REFRESH_MS)
+    return () => {
+      ignore = true
+      clearInterval(timer)
+    }
+  }, [wallet, watchSweeps, portfolioKey, refresh])
 
   async function reload() {
     if (!wallet || !onChain) return
@@ -281,6 +315,100 @@ export default function App() {
     }
   }
 
+  async function ensureKey(address: Address): Promise<MlDsaKeypair> {
+    if (key) return key
+    const stored = loadKey(address)
+    if (stored) {
+      setLive("Loading the account key.")
+      return importMlDsa65(stored.publicKey, stored.secretKey)
+    }
+    setLive("Creating an account key.")
+    const created = await generateMlDsa65()
+    saveKey(address, created)
+    setKeyVersion((version) => version + 1)
+    return created
+  }
+
+  async function onBackup(section: string) {
+    if (!wallet) return
+    setBusy("backup")
+    setNotice((current) => ({ ...current, [section]: "" }))
+    try {
+      const current = await ensureKey(wallet.address)
+      downloadText(`pq-key-${wallet.address}.json`, backupJson(wallet.address, current))
+      markBackup(wallet.address, current.publicKey)
+      setKeyVersion((version) => version + 1)
+      setLive("Key backup downloaded. Keep the file private.")
+    } catch (error) {
+      setNotice((current) => ({ ...current, [section]: explainError(error) }))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onRestore(file: File | undefined) {
+    if (!wallet || !view?.pubKey || !file) return
+    setBusy("restore")
+    setNotice((current) => ({ ...current, restore: "" }))
+    try {
+      const parsed = parseBackup(await file.text())
+      if (parsed.publicKey.toLowerCase() !== view.pubKey.toLowerCase()) throw new Error("This backup belongs to a different account.")
+      const restored = await importMlDsa65(parsed.publicKey, parsed.secretKey)
+      saveKey(wallet.address, restored)
+      markBackup(wallet.address, restored.publicKey)
+      setKeyVersion((version) => version + 1)
+      setLive("Account key restored.")
+    } catch (error) {
+      setNotice((current) => ({ ...current, restore: explainError(error) }))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function approveSweeper(address: Address, amount: bigint): Promise<Hex> {
+    if (!contracts.token || !contracts.sweeper) throw new Error("Automatic transfer is not configured.")
+    const client = requireClient(address, chain)
+    const request = {
+      address: contracts.token,
+      abi: erc20Abi,
+      functionName: "approve",
+      args: [contracts.sweeper, amount],
+      account: address,
+    } as const
+    const gas = bufferedGas(await makeReader(chain).estimateContractGas(request))
+    setLive("Confirm the token approval in the wallet.")
+    const hash = await client.writeContract({ ...request, gas })
+    await waitForSuccess(client, hash)
+    return hash
+  }
+
+  function onSetAutoTransfer(enabled: boolean) {
+    if (!wallet) return
+    const { address } = wallet
+    void run("sweep", enabled ? "Automatic transfer on" : "Automatic transfer off", () => approveSweeper(address, enabled ? maxUint256 : 0n))
+  }
+
+  function onSweepNow() {
+    if (!wallet) return
+    const { address } = wallet
+    void run("sweep", "Token transfer to account", async () => {
+      if (!contracts.token || !contracts.sweeper) throw new Error("Automatic transfer is not configured.")
+      const client = requireClient(address, chain)
+      const request = {
+        address: contracts.sweeper,
+        abi: sweeperAbi,
+        functionName: "sweep",
+        args: [address, contracts.token],
+        account: address,
+      } as const
+      const gas = bufferedGas(await makeReader(chain).estimateContractGas(request))
+      setLive("Confirm the transfer in the wallet.")
+      const hash = await client.writeContract({ ...request, gas })
+      await waitForSuccess(client, hash)
+      return hash
+    })
+  }
+
   async function onUpgrade() {
     if (!wallet || !onChain || !contracts.factory || !contracts.register) return
     setUpgradeConfirm(false)
@@ -288,19 +416,7 @@ export default function App() {
     setNotice((current) => ({ ...current, upgrade: "" }))
     try {
       const client = requireClient(wallet.address, chain)
-      let activeKey = key
-      if (!activeKey) {
-        const stored = loadKey(wallet.address)
-        if (stored) {
-          setLive("Loading the account key.")
-          activeKey = await importMlDsa65(stored.publicKey, stored.secretKey)
-        } else {
-          setLive("Creating an account key.")
-          activeKey = await generateMlDsa65()
-          saveKey(wallet.address, activeKey)
-          setKeyVersion((version) => version + 1)
-        }
-      }
+      const activeKey = await ensureKey(wallet.address)
 
       let target = account
       const reader = makeReader(chain)
@@ -333,7 +449,11 @@ export default function App() {
         if (target === zeroAddress) throw new Error("The smart account was not registered.")
       }
 
-      if (migrate.token && contracts.token) {
+      if (sweepOnUpgrade) {
+        // The keeper then moves the current balance as well as later deposits.
+        const hash = await approveSweeper(wallet.address, maxUint256)
+        setActivity((items) => [{ label: "Automatic transfer on", hash }, ...items].slice(0, 6))
+      } else if (migrate.token && contracts.token) {
         const tokenBalance = await client.readContract({
           address: contracts.token,
           abi: erc20Abi,
@@ -364,7 +484,7 @@ export default function App() {
 
       if (migrate.native) {
         const nativeBalance = await client.getBalance({ address: wallet.address })
-        if (nativeBalance > GAS_RESERVE) {
+        if (shouldMigrateNative(nativeBalance, MIN_NATIVE_MIGRATE, GAS_RESERVE)) {
           setLive(`Confirm the ${symbol} transfer in the wallet.`)
           const value = nativeBalance - GAS_RESERVE
           const gas = bufferedGas(await reader.estimateGas({
@@ -571,6 +691,10 @@ export default function App() {
           <section id="upgrade" className="card" aria-labelledby="key-title">
             <h2 id="key-title">Account key unavailable</h2>
             <p>This browser does not have a matching key for the smart account. Sending stays blocked until that key is available.</p>
+            <Field id="restore" label="Restore from a key backup">
+              <input id="restore" type="file" accept="application/json,.json" disabled={busy !== null} onChange={(event) => { void onRestore(event.target.files?.[0]); event.target.value = "" }} />
+            </Field>
+            <Alert>{notice.restore ?? ""}</Alert>
           </section>
         ) : null}
 
@@ -581,8 +705,14 @@ export default function App() {
             {upgradeConfirm ? (
               <div className="upgrade-confirm">
                 <p>Confirm upgrade? A smart account will be created if needed, and remaining assets will move into it.</p>
+                {sweepOnUpgrade ? (
+                  <p>{view?.tokenSymbol} received by this wallet later will also move there automatically. Moving it out again needs the account key, which exists only in this browser. Download a backup first and keep it private.</p>
+                ) : null}
                 <div className="actions">
-                  <button type="button" className="primary" disabled={busy !== null || configMissing} onClick={() => void onUpgrade()}>
+                  {sweepOnUpgrade ? (
+                    <button type="button" className={backedUp ? "secondary" : "primary"} disabled={busy !== null || !loadedKey.ready} onClick={() => void onBackup("upgrade")}>Download key backup</button>
+                  ) : null}
+                  <button type="button" className="primary" disabled={busy !== null || configMissing || (sweepOnUpgrade && !backedUp)} onClick={() => void onUpgrade()}>
                     {busy === "upgrade" ? "Upgrading…" : "Confirm upgrade"}
                   </button>
                   <button type="button" className="secondary" disabled={busy !== null} onClick={() => setUpgradeConfirm(false)}>Cancel</button>
@@ -601,6 +731,37 @@ export default function App() {
           <section id="secure" className="secure" aria-labelledby="secure-title">
             <h2 id="secure-title">This account is secure</h2>
             <p>This smart account has post-quantum (PQ) capability.</p>
+          </section>
+        ) : null}
+
+        {account && view && sweepAvailable ? (
+          <section id="sweep" className="card" aria-labelledby="sweep-title">
+            <h2 id="sweep-title">Automatic {view.tokenSymbol} transfer: {autoTransfer === "off" ? "off" : "on"}</h2>
+            <p className="hint">
+              {autoTransfer === "off"
+                ? `${view.tokenSymbol} sent to this wallet stays in the wallet.`
+                : `${view.tokenSymbol} sent to this wallet moves to the smart account. Very small amounts may stay until more arrives.`}
+              {" "}{symbol} is not included.
+            </p>
+            {autoTransfer === "low" ? <p className="alert">The approved amount is lower than the wallet balance. Approve again to continue.</p> : null}
+            {autoTransfer !== "on" && !backedUp ? <p className="hint">Download a key backup before turning this on. Without the key, tokens in the smart account cannot be moved.</p> : null}
+            <Alert>{notice.sweep ?? ""}</Alert>
+            <div className="actions">
+              {autoTransfer !== "on" ? (
+                <button type="button" className="primary" disabled={busy !== null || !keyMatches || !backedUp} onClick={() => onSetAutoTransfer(true)}>
+                  {autoTransfer === "low" ? "Approve again" : "Turn on"}
+                </button>
+              ) : null}
+              {autoTransfer === "on" && view.eoaToken > 0n ? (
+                <button type="button" className="secondary" disabled={busy !== null || !keyMatches} onClick={onSweepNow}>Move now</button>
+              ) : null}
+              {keyMatches ? (
+                <button type="button" className="secondary" disabled={busy !== null} onClick={() => void onBackup("sweep")}>Download key backup</button>
+              ) : null}
+              {autoTransfer !== "off" ? (
+                <button type="button" className="secondary" disabled={busy !== null} onClick={() => onSetAutoTransfer(false)}>Turn off</button>
+              ) : null}
+            </div>
           </section>
         ) : null}
 
@@ -679,6 +840,11 @@ function requireClient(address: Address, chain: Chain) {
   const provider = injectedProvider()
   if (!provider) throw new Error("No browser wallet found.")
   return makeClient(provider, address, chain)
+}
+
+async function waitForSuccess(client: ReturnType<typeof makeClient>, hash: Hex): Promise<void> {
+  const receipt = await client.waitForTransactionReceipt({ hash })
+  if (receipt.status !== "success") throw new Error("The transaction failed on chain.")
 }
 
 function hasError(errors: FieldError[], id: string): boolean {

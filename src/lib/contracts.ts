@@ -6,6 +6,8 @@ export type ContractConfig = {
   register: Address | ""
   factory: Address | ""
   token: Address | ""
+  /** Optional. Without it, automatic transfers are hidden. */
+  sweeper: Address | ""
 }
 
 const LEGACY_CONTRACTS_KEY = "pq-web:contracts"
@@ -21,6 +23,7 @@ export function loadContracts(): ContractConfig {
     register: readAddress(import.meta.env.VITE_PQ_REGISTER),
     factory: readAddress(import.meta.env.VITE_FACTORY),
     token: readAddress(import.meta.env.VITE_DEMO_TOKEN),
+    sweeper: readAddress(import.meta.env.VITE_SWEEPER),
   }
 }
 

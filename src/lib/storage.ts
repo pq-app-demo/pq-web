@@ -1,4 +1,4 @@
-import type { Address } from "viem"
+import { keccak256, type Address, type Hex } from "viem"
 import type { MlDsaKeypair } from "./mldsa.ts"
 
 function keyName(address: Address): string {
@@ -23,4 +23,21 @@ export function saveKey(address: Address, key: MlDsaKeypair): void {
 
 export function clearKey(address: Address): void {
   localStorage.removeItem(keyName(address))
+}
+
+function backupName(address: Address): string {
+  return `pq-web:backup:${address.toLowerCase()}`
+}
+
+/** Remembers which key was downloaded, so a new key needs a new backup. */
+export function markBackup(address: Address, publicKey: Hex): void {
+  localStorage.setItem(backupName(address), keccak256(publicKey))
+}
+
+export function hasBackup(address: Address, publicKey: Hex): boolean {
+  try {
+    return localStorage.getItem(backupName(address)) === keccak256(publicKey)
+  } catch {
+    return false
+  }
 }

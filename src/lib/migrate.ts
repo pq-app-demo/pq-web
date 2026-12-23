@@ -3,6 +3,10 @@ export type MigrateConfig = {
   token: boolean
 }
 
+export function shouldMigrateNative(balance: bigint, minBalance: bigint, gasReserve: bigint): boolean {
+  return balance >= minBalance && balance > gasReserve
+}
+
 export function loadMigrateConfig(): MigrateConfig {
   return {
     native: readFlag(import.meta.env.VITE_MIGRATE_NATIVE, true),

@@ -2,7 +2,7 @@
 
 Track B demo on BSC Testnet. The page connects MetaMask, reads the EOA nonce, generates an ML-DSA-65 key in the browser, deploys a smart account, moves tBNB / ERC-20 into it, then signs the same intent with ECDSA and ML-DSA-65.
 
-On-chain order is fixed by `SmartAccount.execute`: ECDSA, the `PQVerify` precompile `STATICCALL`, then increment nonce and run calldata. A failed signature check reverts the whole transaction. The page uses this single execution path.
+On-chain order is fixed by `SmartAccount.execute`: ECDSA, the `PQVerify` `STATICCALL` to BEP-736 `0x71`, then increment nonce and run calldata. A failed signature check reverts the whole transaction. The page uses this single execution path.
 
 ## Local run
 

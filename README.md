@@ -16,19 +16,19 @@ npm run dev
 
 ## GitHub Pages
 
-Pushes to `main` publish the demo to `https://pq-app-demo.github.io/pq-web/`. The workflow copies `.env.example` into the build, so the hosted page uses those public testnet addresses. `pq-keeper` still has to run separately for automatic token transfers.
+Pushes to `main` publish the demo to `https://app.bramus.com/`. The workflow reads the base path from the repository Pages settings. The workflow copies `.env.example` into the build, so the hosted page uses those public testnet addresses. `pq-keeper` still has to run separately for automatic token transfers.
 
 ML-DSA keys live in the browser for that origin. Restore a key on the Pages site from the downloaded backup.
 
 To preview the Pages build locally:
 
 ```bash
-cp .env.example .env
-PAGES_BASE=/pq-web/ npm run build
-PAGES_BASE=/pq-web/ npm run preview
+# Uses your existing .env. Copy .env.example to .env first if you do not have one.
+npm run build
+npm run preview
 ```
 
-Then open `http://127.0.0.1:4173/pq-web/`.
+Then open `http://localhost:4173/`.
 
 On the first deploy, set the repository Pages source to GitHub Actions.
 

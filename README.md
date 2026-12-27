@@ -14,6 +14,24 @@ npm run dev
 
 `.env.example` already contains the `PQVerify`, `PQRegister`, `SmartAccountFactory`, and `DemoERC20` addresses from this BSC Testnet deployment. Copy it to `.env` and start the project. The page uses only these addresses. `VITE_MIGRATE_NATIVE` and `VITE_MIGRATE_TOKEN` control whether upgrade moves tBNB and PQD into the smart account. Native migration runs only when the EOA balance is at least 1. For local Anvil, set `VITE_CHAIN_ID` to `31337` and fill in the `DeployLocal` output from `pq-contracts`. The precompile stub in that script only returns true so the call path can run; it does not mean the chain can already verify ML-DSA.
 
+## GitHub Pages
+
+Pushes to `main` publish the demo to `https://pq-app-demo.github.io/pq-web/`. The workflow copies `.env.example` into the build, so the hosted page uses those public testnet addresses. `pq-keeper` still has to run separately for automatic token transfers.
+
+ML-DSA keys live in the browser for that origin. Restore a key on the Pages site from the downloaded backup.
+
+To preview the Pages build locally:
+
+```bash
+cp .env.example .env
+PAGES_BASE=/pq-web/ npm run build
+PAGES_BASE=/pq-web/ npm run preview
+```
+
+Then open `http://127.0.0.1:4173/pq-web/`.
+
+On the first deploy, set the repository Pages source to GitHub Actions.
+
 ## Signatures
 
 The page first calls the account `hashIntent`.

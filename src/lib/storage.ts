@@ -1,43 +1,31 @@
-import { keccak256, type Address, type Hex } from "viem"
-import type { MlDsaKeypair } from "./mldsa.ts"
+/** What the browser refused to keep, because storage is blocked or full. Lasts until a reload. */
+const keptInMemory = new Map<string, string>();
 
-function keyName(address: Address): string {
-  return `pq-web:mldsa65:${address.toLowerCase()}`
-}
+export function readStored(key: string): string | null {
+  const inMemory = keptInMemory.get(key);
+  if (inMemory !== undefined) return inMemory;
 
-export function loadKey(address: Address): MlDsaKeypair | null {
   try {
-    const raw = localStorage.getItem(keyName(address))
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<MlDsaKeypair>
-    if (!parsed.publicKey || !parsed.secretKey) return null
-    return { publicKey: parsed.publicKey, secretKey: parsed.secretKey }
+    return window.localStorage.getItem(key);
   } catch {
-    return null
+    return null;
   }
 }
 
-export function saveKey(address: Address, key: MlDsaKeypair): void {
-  localStorage.setItem(keyName(address), JSON.stringify(key))
-}
-
-export function clearKey(address: Address): void {
-  localStorage.removeItem(keyName(address))
-}
-
-function backupName(address: Address): string {
-  return `pq-web:backup:${address.toLowerCase()}`
-}
-
-/** Remembers which key was downloaded, so a new key needs a new backup. */
-export function markBackup(address: Address, publicKey: Hex): void {
-  localStorage.setItem(backupName(address), keccak256(publicKey))
-}
-
-export function hasBackup(address: Address, publicKey: Hex): boolean {
+export function writeStored(key: string, value: string): void {
   try {
-    return localStorage.getItem(backupName(address)) === keccak256(publicKey)
+    window.localStorage.setItem(key, value);
+    keptInMemory.delete(key);
   } catch {
-    return false
+    keptInMemory.set(key, value);
+  }
+}
+
+export function removeStored(key: string): void {
+  keptInMemory.delete(key);
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage is blocked, so it never held the key
   }
 }

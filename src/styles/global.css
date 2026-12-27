@@ -1,0 +1,176 @@
+/* Base document styles — light only, calm editorial layout */
+
+html {
+  scrollbar-gutter: stable;
+  background: var(--bramus-white);
+  color: var(--bramus-ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--bramus-white);
+  color: var(--bramus-ink);
+  font: var(--bramus-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+dl,
+dd,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: var(--bramus-ink);
+  transition: color 150ms ease;
+}
+
+a:hover {
+  color: var(--bramus-pine);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bramus-ink);
+  outline-offset: 3px;
+}
+
+/* Bramus typography helpers */
+.b-page {
+  width: 100%;
+  max-width: var(--bramus-page);
+  margin: 0 auto;
+  padding: 0 var(--bramus-margin);
+}
+
+.b-display,
+.b-display-small,
+.b-h1,
+.b-h2,
+.b-h3,
+.b-h4 {
+  color: var(--bramus-ink);
+  text-wrap: balance;
+  font-optical-sizing: auto;
+}
+
+.b-display {
+  font: var(--bramus-display);
+  letter-spacing: -0.042em;
+}
+
+.b-display-small {
+  font: var(--bramus-display-small);
+  letter-spacing: -0.04em;
+}
+
+.b-h1 {
+  font: var(--bramus-h1);
+  letter-spacing: -0.035em;
+}
+
+.b-h2 {
+  font: var(--bramus-h2);
+  letter-spacing: -0.035em;
+}
+
+.b-h3 {
+  font: var(--bramus-h3);
+  letter-spacing: -0.03em;
+}
+
+.b-h4 {
+  font: var(--bramus-h4);
+  letter-spacing: -0.025em;
+}
+
+.b-lead,
+.b-body,
+.b-small {
+  color: var(--bramus-graphite);
+  max-width: 540px;
+}
+
+.b-lead {
+  font: var(--bramus-lead);
+}
+
+.b-body {
+  font: var(--bramus-body);
+}
+
+.b-small {
+  font: var(--bramus-small);
+}
+
+.b-subhead {
+  font: var(--bramus-subhead);
+  color: var(--bramus-ink);
+}
+
+.b-label {
+  font: var(--bramus-label);
+  color: var(--bramus-ink);
+}
+
+.b-address,
+.mono {
+  font: var(--bramus-address);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

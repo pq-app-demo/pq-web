@@ -1,0 +1,64 @@
+/* Bramus brand tokens, v2, December 2026.
+   Exact values from Bramus brand kit v2 (bramus.css / bramus-brand-design.md). */
+
+:root {
+  /* Color */
+  --bramus-white: #FFFFFF;
+  --bramus-mist: #F4F6F4;
+  --bramus-line: #DDE1DE;
+  --bramus-graphite: #59605C;
+  --bramus-ink: #121513;
+  --bramus-ink-hover: #2C322F;
+  --bramus-pine: #0F4A3C;
+  --bramus-mint: #8FE3BF;
+  --bramus-rust: #A93216;
+
+  /* Font */
+  --bramus-serif: 'Newsreader', Georgia, serif;
+  --bramus-sans: 'Host Grotesk', system-ui, sans-serif;
+  --bramus-mono: 'Geist Mono', ui-monospace, monospace;
+
+  /* Type: weight size/line family */
+  --bramus-display: 300 108px/102px var(--bramus-serif);
+  --bramus-display-small: 300 84px/84px var(--bramus-serif);
+  --bramus-h1: 300 64px/66px var(--bramus-serif);
+  --bramus-h2: 300 48px/52px var(--bramus-serif);
+  --bramus-h3: 300 36px/40px var(--bramus-serif);
+  --bramus-h4: 400 28px/34px var(--bramus-serif);
+  --bramus-lead: 400 21px/32px var(--bramus-sans);
+  --bramus-subhead: 500 20px/28px var(--bramus-sans);
+  --bramus-body: 400 17px/27px var(--bramus-sans);
+  --bramus-label: 500 16px/22px var(--bramus-sans);
+  --bramus-small: 400 15px/22px var(--bramus-sans);
+  --bramus-address: 400 15px/22px var(--bramus-mono);
+
+  /* Space */
+  --bramus-space-4: 4px;
+  --bramus-space-8: 8px;
+  --bramus-space-12: 12px;
+  --bramus-space-16: 16px;
+  --bramus-space-24: 24px;
+  --bramus-space-32: 32px;
+  --bramus-space-40: 40px;
+  --bramus-space-48: 48px;
+  --bramus-space-64: 64px;
+  --bramus-space-96: 96px;
+  --bramus-space-112: 112px;
+
+  /* Shape & grid */
+  --bramus-radius: 4px;
+  --bramus-page: 1440px;
+  --bramus-margin: 64px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --bramus-display: 300 56px/54px var(--bramus-serif);
+    --bramus-display-small: 300 48px/48px var(--bramus-serif);
+    --bramus-h1: 300 40px/43px var(--bramus-serif);
+    --bramus-h2: 300 34px/38px var(--bramus-serif);
+    --bramus-h3: 300 28px/32px var(--bramus-serif);
+    --bramus-h4: 400 24px/30px var(--bramus-serif);
+    --bramus-margin: 24px;
+  }
+}

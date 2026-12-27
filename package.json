@@ -1,29 +1,32 @@
 {
-  "name": "pq-web",
+  "name": "bsc-hybrid-pqc-demo",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "dev": "vite --port 5173 --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --host 127.0.0.1",
     "test": "vitest run",
-    "preview": "vite preview"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@oqs/liboqs-js": "^0.15.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "viem": "^2.58.15"
+    "@noble/post-quantum": "^0.5.4",
+    "gsap": "^3.15.1",
+    "lucide-react": "^0.511.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.188.0",
+    "viem": "^2.31.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "oxlint": "^1.98.0",
-    "typescript": "~7.1.2",
-    "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.0"
   }
 }
